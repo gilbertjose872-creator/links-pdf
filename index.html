@@ -7,35 +7,45 @@
     body {
       margin: 0;
       background: black;
+      color: white;
+      font-family: Arial, sans-serif;
     }
     iframe {
       width: 100vw;
       height: 100vh;
       border: none;
     }
+    .msg {
+      padding: 24px;
+      font-size: 18px;
+      white-space: pre-wrap;
+    }
   </style>
 </head>
-
 <body>
 
-<iframe id="viewer"></iframe>
+<iframe id="viewer" style="display:none;"></iframe>
+<div id="msg" class="msg">Cargando...</div>
 
 <script>
-const SUPABASE_URL = "https://vgrtbzddyalxkferdlim.supabase.co";
+const SUPABASE_URL = "https://vgrtbzddyalkferdlim.supabase.co";
 const SUPABASE_KEY = "sb_publishable_spRLPtjwRItEwYudbyJEfg_UwcN5bDB";
 
 const params = new URLSearchParams(window.location.search);
 const token = params.get("token");
+const viewer = document.getElementById("viewer");
+const msg = document.getElementById("msg");
 
 if (!token) {
-  document.body.innerHTML = "Link inválido";
+  msg.textContent = "Link inválido: falta token";
+} else {
+  load();
 }
 
 async function load() {
-
   try {
+    msg.textContent = "Validando token...";
 
-    // 🔹 1. Validar token
     const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/consume_link`, {
       method: "POST",
       headers: {
@@ -48,16 +58,26 @@ async function load() {
 
     const data = await res.json();
 
+    if (!res.ok) {
+      msg.textContent = "Error validando token:\n" + JSON.stringify(data, null, 2);
+      return;
+    }
+
+    if (!Array.isArray(data) || !data[0]) {
+      msg.textContent = "Respuesta inválida del backend:\n" + JSON.stringify(data, null, 2);
+      return;
+    }
+
     if (!data[0].ok) {
-      document.body.innerHTML = data[0].message;
+      msg.textContent = data[0].message || "Enlace no válido";
       return;
     }
 
     const filePath = data[0].storage_path;
+    msg.textContent = "Generando acceso temporal...";
 
-    // 🔹 2. Generar URL firmada
     const signed = await fetch(
-      `${SUPABASE_URL}/storage/v1/object/sign/private-docs/${filePath}`,
+      `${SUPABASE_URL}/storage/v1/object/sign/private-docs/${encodeURIComponent(filePath)}`,
       {
         method: "POST",
         headers: {
@@ -65,32 +85,31 @@ async function load() {
           "apikey": SUPABASE_KEY,
           "Authorization": `Bearer ${SUPABASE_KEY}`
         },
-        body: JSON.stringify({
-          expiresIn: 300
-        })
+        body: JSON.stringify({ expiresIn: 300 })
       }
     );
 
     const signedData = await signed.json();
 
-    if (!signedData.signedURL) {
-      document.body.innerHTML = "Error generando acceso al archivo";
+    if (!signed.ok) {
+      msg.textContent = "Error generando signed URL:\n" + JSON.stringify(signedData, null, 2);
       return;
     }
 
-    // 🔥 ESTA ES LA CLAVE (antes estaba mal)
-    const finalUrl = `${SUPABASE_URL}${signedData.signedURL}`;
+    if (!signedData.signedURL) {
+      msg.textContent = "No vino signedURL:\n" + JSON.stringify(signedData, null, 2);
+      return;
+    }
 
-    // 🔹 3. Mostrar PDF
-    document.getElementById("viewer").src = finalUrl;
+    const finalUrl = `${SUPABASE_URL}${signedData.signedURL}`;
+    viewer.src = finalUrl;
+    viewer.style.display = "block";
+    msg.style.display = "none";
 
   } catch (e) {
-    document.body.innerHTML = "Error inesperado";
+    msg.textContent = "Error inesperado:\n" + e.message;
   }
-
 }
-
-load();
 </script>
 
 </body>
