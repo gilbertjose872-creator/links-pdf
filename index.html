@@ -2,7 +2,6 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Documento</title>
   <style>
     body {
@@ -16,9 +15,70 @@
     }
   </style>
 </head>
+
 <body>
 
-<iframe src="https://drive.google.com/file/d/1VaACR8LVxVAmOZ1Ow7OL1Am3_Lq5V_vP/preview"></iframe>
+<iframe id="viewer"></iframe>
+
+<script>
+const SUPABASE_URL = "https://vgrtbzddyalxkferdlim.supabase.co";
+const SUPABASE_KEY = "sb_publishable_spRLPtjwRItEwYudbyJEfg_UwcN5bDB";
+
+const params = new URLSearchParams(window.location.search);
+const token = params.get("token");
+
+if (!token) {
+  document.body.innerHTML = "Link inválido";
+}
+
+async function load() {
+
+  // 1. Validar token en Supabase
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/consume_link`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "apikey": SUPABASE_KEY,
+      "Authorization": `Bearer ${SUPABASE_KEY}`
+    },
+    body: JSON.stringify({ p_token: token })
+  });
+
+  const data = await res.json();
+
+  if (!data[0].ok) {
+    document.body.innerHTML = data[0].message;
+    return;
+  }
+
+  const filePath = data[0].storage_path;
+
+  // 2. Crear URL temporal del archivo (IMPORTANTE)
+  const signed = await fetch(
+    `${SUPABASE_URL}/storage/v1/object/sign/private-docs/${filePath}`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "apikey": SUPABASE_KEY,
+        "Authorization": `Bearer ${SUPABASE_KEY}`
+      },
+      body: JSON.stringify({
+        expiresIn: 300
+      })
+    }
+  );
+
+  const signedData = await signed.json();
+
+  const fileUrl = `${SUPABASE_URL}/storage/v1${signedData.signedURL}`;
+
+  // 3. Mostrar en visor (NO descarga)
+  document.getElementById("viewer").src = fileUrl;
+}
+
+load();
+</script>
 
 </body>
 </html>
